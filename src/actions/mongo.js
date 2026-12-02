@@ -2,6 +2,77 @@
 
 import { MongoClient, ObjectId } from "mongodb";
 
+function validateMongoUri(uri) {
+  if (typeof uri !== "string") {
+    throw new Error("MongoDB URI must be a non-empty string");
+  }
+
+  const trimmed = uri.trim();
+  if (!trimmed) {
+    throw new Error("MongoDB URI must be a non-empty string");
+  }
+
+  if (!trimmed.startsWith("mongodb://") && !trimmed.startsWith("mongodb+srv://")) {
+    throw new Error('MongoDB URI must start with "mongodb://" or "mongodb+srv://"');
+  }
+
+  const schemeEnd = trimmed.indexOf("://");
+  const scheme = trimmed.slice(0, schemeEnd);
+  const afterScheme = trimmed.slice(schemeEnd + 3);
+  const pathMatch = afterScheme.search(/[/?#]/);
+  const authority = pathMatch === -1 ? afterScheme : afterScheme.slice(0, pathMatch);
+  const rest = pathMatch === -1 ? "" : afterScheme.slice(pathMatch);
+
+  const atIndex = authority.lastIndexOf("@");
+  const userInfo = atIndex === -1 ? "" : authority.slice(0, atIndex + 1);
+  const hostPart = atIndex === -1 ? authority : authority.slice(atIndex + 1);
+
+  if (!hostPart) {
+    throw new Error("Invalid MongoDB URI: missing host");
+  }
+
+  if (scheme === "mongodb+srv" && hostPart.includes(",")) {
+    throw new Error("Invalid MongoDB URI: mongodb+srv cannot have multiple hosts");
+  }
+
+  if (scheme === "mongodb" && hostPart.includes(",")) {
+    const hosts = hostPart.split(",");
+    for (const host of hosts) {
+      if (!host) {
+        throw new Error("Invalid MongoDB URI");
+      }
+      try {
+        const parsed = new URL(`${scheme}://${userInfo}${host}${rest}`);
+        if (parsed.protocol !== "mongodb:" || !parsed.hostname) {
+          throw new Error("Invalid MongoDB URI");
+        }
+      } catch {
+        throw new Error("Invalid MongoDB URI");
+      }
+    }
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol !== "mongodb:" && parsed.protocol !== "mongodb+srv:") ||
+      !parsed.hostname
+    ) {
+      throw new Error("Invalid MongoDB URI");
+    }
+  } catch {
+    throw new Error("Invalid MongoDB URI");
+  }
+
+  return trimmed;
+}
+
+function createMongoClient(uri, options) {
+  const validUri = validateMongoUri(uri);
+  return new MongoClient(validUri, options);
+}
+
 // Helper to serialize documents (convert ObjectId to string, etc)
 function serializeDocument(doc) {
   return JSON.parse(
@@ -27,7 +98,7 @@ function cleanDocs(docs) {
 export async function testConnection(uri) {
   let client;
   try {
-    client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
+    client = createMongoClient(uri, { serverSelectionTimeoutMS: 5000 });
     await client.connect();
     await client.db().admin().listDatabases();
     return { success: true };
@@ -41,7 +112,7 @@ export async function testConnection(uri) {
 export async function listDatabases(uri) {
   let client;
   try {
-    client = new MongoClient(uri);
+    client = createMongoClient(uri);
     await client.connect();
     const result = await client.db().admin().listDatabases();
     return { databases: result.databases };
@@ -55,7 +126,7 @@ export async function listDatabases(uri) {
 export async function listCollections(uri, dbName) {
   let client;
   try {
-    client = new MongoClient(uri);
+    client = createMongoClient(uri);
     await client.connect();
     const db = client.db(dbName);
     const collections = await db.listCollections().toArray();
@@ -80,7 +151,7 @@ export async function getDocuments(
 ) {
   let client;
   try {
-    client = new MongoClient(uri);
+    client = createMongoClient(uri);
     await client.connect();
     const db = client.db(dbName);
     const collection = db.collection(colName);
@@ -139,7 +210,7 @@ export async function getDocuments(
 export async function getAllDocuments(uri, dbName, colName) {
   let client;
   try {
-    client = new MongoClient(uri);
+    client = createMongoClient(uri);
     await client.connect();
     const db = client.db(dbName);
     const collection = db.collection(colName);
@@ -156,7 +227,7 @@ export async function getAllDocuments(uri, dbName, colName) {
 export async function getDocument(uri, dbName, colName, id) {
   let client;
   try {
-    client = new MongoClient(uri);
+    client = createMongoClient(uri);
     await client.connect();
     const db = client.db(dbName);
     const collection = db.collection(colName);
@@ -186,7 +257,7 @@ export async function getDocument(uri, dbName, colName, id) {
 export async function getDistinctValues(uri, dbName, colName, field) {
   let client;
   try {
-    client = new MongoClient(uri);
+    client = createMongoClient(uri);
     await client.connect();
     const db = client.db(dbName);
     const collection = db.collection(colName);
