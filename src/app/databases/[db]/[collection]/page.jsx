@@ -47,7 +47,7 @@ export default function CollectionPage({ params }) {
       // If no param but doc is selected, close it (handle back button)
       if (selectedDoc) setSelectedDoc(null);
     }
-  }, [searchParams, dbName, colName, selectedDoc?._id, selectedDoc]); // Removed selectedDoc from deps to avoid loop
+  }, [searchParams, dbName, colName, selectedDoc?._id]); // Removed selectedDoc from deps to avoid loop
 
   const handleViewJson = (doc) => {
     setSelectedDoc(doc);

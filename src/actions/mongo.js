@@ -95,10 +95,11 @@ export async function getDocuments(
     if (searchQuery) {
       const sample = await collection.findOne({});
       if (sample) {
+        const escapedQuery = searchQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const orClauses = [];
         for (const key in sample) {
           if (typeof sample[key] === "string") {
-            orClauses.push({ [key]: { $regex: searchQuery, $options: "i" } });
+            orClauses.push({ [key]: { $regex: escapedQuery, $options: "i" } });
           }
         }
         if (orClauses.length > 0) {
